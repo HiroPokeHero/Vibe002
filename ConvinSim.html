@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Convenience Tycoon - Ultimate Edition</title>
+    
+    <script>window.process = { env: { NODE_ENV: 'production' } };</script>
+
+    <script>
+        try { Object.defineProperty(window, 'indexedDB', { get: () => undefined }); } catch(e) {}
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                    },
+                    animation: {
+                        'float-up': 'floatUp 2s ease-out forwards',
+                        'shake': 'shake 0.5s cubic-bezier(.36,.07,.19,.97) both',
+                        'rain': 'rain 0.5s linear infinite',
+                    },
+                    keyframes: {
+                        floatUp: {
+                            '0%': { transform: 'translateY(0)', opacity: '1' },
+                            '100%': { transform: 'translateY(-50px)', opacity: '0' },
+                        },
+                        shake: {
+                            '10%, 90%': { transform: 'translate3d(-1px, 0, 0)' },
+                            '20%, 80%': { transform: 'translate3d(2px, 0, 0)' },
+                            '30%, 50%, 70%': { transform: 'translate3d(-4px, 0, 0)' },
+                            '40%, 60%': { transform: 'translate3d(4px, 0, 0)' },
+                        },
+                        rain: {
+                            '0%': { transform: 'translateY(-10px) translateX(0) scaleY(1)', opacity: 0 },
+                            '20%': { opacity: 1 },
+                            '80%': { transform: 'translateY(100vh) translateX(-20vh) scaleY(1.5)', opacity: 0.8 },
+                            '100%': { transform: 'translateY(110vh) translateX(-22vh) scaleY(1.5)', opacity: 0 },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #f3f4f6; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .sky-gradient-day { background: linear-gradient(to bottom, #7dd3fc, #bae6fd); }
+        .sky-gradient-sunset { background: linear-gradient(to bottom, #fca5a5, #fcd34d); }
+        .sky-gradient-night { background: linear-gradient(to bottom, #1e1b4b, #312e81); }
+        
+        .sun {
+            width: 60px; height: 60px; border-radius: 50%; background-color: #fef08a;
+            box-shadow: 0 0 40px #fde047; position: absolute; transition: all 2s ease-in-out;
+        }
+        .moon {
+            width: 50px; height: 50px; border-radius: 50%; background-color: #e2e8f0;
+            box-shadow: inset -10px -5px 0 #cbd5e1, 0 0 20px #e2e8f0; position: absolute; transition: all 2s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js" crossorigin></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js" crossorigin></script>
+    
+    <script src="https://unpkg.com/lucide-react@0.344.0/dist/umd/lucide-react.js" crossorigin></script>
+    
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js" crossorigin></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useMemo, useRef } = React;
+        const { motion, AnimatePresence } = window.Motion || window.FramerMotion || { motion: { div: 'div', button: 'button', span: 'span', main: 'main' }, AnimatePresence: ({children}) => children };
+        
+        // 【安全なアイコン取得関数】(Lucideフェイルセーフ)
+        const getIcon = (name) => {
+            const lr = window.lucide || window.LucideReact || window.lucideReact;
+            const icons = lr ? (lr.icons || lr) : {};
+            const IconComp = icons[name] || (lr && lr[name]);
+            if (IconComp) return IconComp;
+            
+            return function FallbackIcon(props) {
+                const p = props || {};
+                const s = p.size || 16;
+                const c = p.className || '';
+                return (
+                    <div 
+                        style={{ width: s, height: s }} 
+                        className={`bg-slate-200 rounded flex items-center justify-center text-[10px] font-bold text-slate-500 ${c}`}
+                    >
+                        {name.charAt(0)}
+                    </div>
+                );
+            };
+        };
+
+        const Icon = ({ name, ...props }) => {
+            const IconComp = getIcon(name);
+            return <IconComp {...props} />;
+        };
+
+        // --- Constants & Types ---
+        const RegionType = {
+            URBAN: 'URBAN',
+            RESIDENTIAL: 'RESIDENTIAL',
+            OFFICE: 'OFFICE',
+            TOURIST: 'TOURIST', // New
+            RURAL: 'RURAL',     // New
+        };
+
+        const Season = {
+            SPRING: 'SPRING',
+            SUMMER: 'SUMMER',
+            AUTUMN: 'AUTUMN',
+            WINTER: 'WINTER',
+        };
+
+        const Weather = {
+            SUNNY: 'SUNNY',
+            RAINY: 'RAINY',
+            HEATWAVE: 'HEATWAVE',
+            TYPHOON: 'TYPHOON',
+        };
+
+        const INITIAL_MONEY = 500000;
+        const STORE_OPENING_COST = 200000;
+        const SAVE_KEY = 'conv_tycoon_save_v2';
+        const LOAN_INTEREST_RATE = 0.01; // 1% daily
+
+        const SEASONS = [Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER];
+
+        const ITEMS = [
+            {
+                id: 'onigiri',
+                name: 'おにぎり',
+                basePrice: 150,
+                purchaseCost: 80,
+                category: 'Food',
+                seasonalDemand: { [Season.SPRING]: 1.0, [Season.SUMMER]: 1.1, [Season.AUTUMN]: 1.0, [Season.WINTER]: 0.9 },
+                regionalDemand: { [RegionType.URBAN]: 1.2, [RegionType.RESIDENTIAL]: 1.0, [RegionType.OFFICE]: 1.5, [RegionType.TOURIST]: 1.8, [RegionType.RURAL]: 0.8 },
+                weatherDemand: { [Weather.RAINY]: 1.2, [Weather.TYPHOON]: 1.5 },
+            },
+            {
+                id: 'bento',
+                name: 'お弁当',
+                basePrice: 550,
+                purchaseCost: 300,
+                category: 'Food',
+                seasonalDemand: { [Season.SPRING]: 1.0, [Season.SUMMER]: 0.9, [Season.AUTUMN]: 1.0, [Season.WINTER]: 1.1 },
+                regionalDemand: { [RegionType.URBAN]: 1.3, [RegionType.RESIDENTIAL]: 0.9, [RegionType.OFFICE]: 1.8, [RegionType.TOURIST]: 1.2, [RegionType.RURAL]: 0.7 },
+                weatherDemand: { [Weather.RAINY]: 1.1, [Weather.TYPHOON]: 0.5 },
+            },
+            {
+                id: 'cold_drink',
+                name: '冷たい飲み物',
+                basePrice: 160,
+                purchaseCost: 70,
+                category: 'Drink',
+                seasonalDemand: { [Season.SPRING]: 1.0, [Season.SUMMER]: 2.0, [Season.AUTUMN]: 1.0, [Season.WINTER]: 0.5 },
+                regionalDemand: { [RegionType.URBAN]: 1.2, [RegionType.RESIDENTIAL]: 1.0, [RegionType.OFFICE]: 1.3, [RegionType.TOURIST]: 2.5, [RegionType.RURAL]: 0.9 },
+                weatherDemand: { [Weather.HEATWAVE]: 2.5, [Weather.SUNNY]: 1.2 },
+            },
+            {
+                id: 'hot_drink',
+                name: '温かい飲み物',
+                basePrice: 160,
+                purchaseCost: 70,
+                category: 'Drink',
+                seasonalDemand: { [Season.SPRING]: 0.8, [Season.SUMMER]: 0.3, [Season.AUTUMN]: 1.2, [Season.WINTER]: 2.0 },
+                regionalDemand: { [RegionType.URBAN]: 1.1, [RegionType.RESIDENTIAL]: 1.0, [RegionType.OFFICE]: 1.2, [RegionType.TOURIST]: 1.5, [RegionType.RURAL]: 1.1 },
+                weatherDemand: { [Weather.RAINY]: 1.3, [Weather.TYPHOON]: 1.1, [Weather.SUNNY]: 0.8 },
+            },
+            {
+                id: 'ice_cream',
+                name: 'アイスクリーム',
+                basePrice: 200,
+                purchaseCost: 100,
+                category: 'Snack',
+                seasonalDemand: { [Season.SPRING]: 1.0, [Season.SUMMER]: 2.5, [Season.AUTUMN]: 0.8, [Season.WINTER]: 0.6 },
+                regionalDemand: { [RegionType.URBAN]: 1.1, [RegionType.RESIDENTIAL]: 1.4, [RegionType.OFFICE]: 0.8, [RegionType.TOURIST]: 3.0, [RegionType.RURAL]: 0.7 },
+                weatherDemand: { [Weather.HEATWAVE]: 3.0, [Weather.SUNNY]: 1.5 },
+            },
+            {
+                id: 'umbrella',
+                name: 'ビニール傘',
+                basePrice: 600,
+                purchaseCost: 200,
+                category: 'Goods',
+                seasonalDemand: { [Season.SPRING]: 1.5, [Season.SUMMER]: 1.2, [Season.AUTUMN]: 1.0, [Season.WINTER]: 0.8 },
+                regionalDemand: { [RegionType.URBAN]: 1.5, [RegionType.RESIDENTIAL]: 0.8, [RegionType.OFFICE]: 1.2, [RegionType.TOURIST]: 2.0, [RegionType.RURAL]: 0.5 },
+                weatherDemand: { [Weather.RAINY]: 8.0, [Weather.TYPHOON]: 12.0, [Weather.SUNNY]: 0.1 },
+            },
+        ];
+
+        const UPGRADES = [
+            {
+                id: 'coffee_machine',
+                name: '本格コーヒーマシン',
+                description: '淹れたてコーヒーを提供。飲料カテゴリの売上が20%アップ。',
+                cost: 50000,
+                effect: { type: 'SALES_BOOST', value: 1.2, category: 'Drink' }
+            },
+            {
+                id: 'hot_snack_case',
+                name: 'ホットスナック什器',
+                description: 'レジ横で揚げ物などを販売。食品カテゴリの売上が15%アップ。',
+                cost: 80000,
+                effect: { type: 'SALES_BOOST', value: 1.15, category: 'Food' }
+            },
+            {
+                id: 'parking_lot',
+                name: '駐車場拡大',
+                description: 'より多くの客を呼び込む。全商品の売上が10%アップ。',
+                cost: 150000,
+                effect: { type: 'SALES_BOOST', value: 1.1 }
+            },
+            {
+                id: 'eco_fridge',
+                name: '省エネ冷蔵庫',
+                description: '電気代を節約。店舗の維持費（賃料相当）が15%減少。',
+                cost: 100000,
+                effect: { type: 'RENT_REDUCTION', value: 0.85 }
+            }
+        ];
+
+        const RANDOM_EVENTS = [
+            {
+                id: 'festival',
+                name: '地域のお祭り',
+                description: '近隣で大きなお祭りが開催！全商品の需要が2倍になります。',
+                duration: 2,
+                effect: { type: 'DEMAND_BOOST', value: 2.0 }
+            },
+            {
+                id: 'price_hike',
+                name: '原材料高騰',
+                description: '物流コストの上昇により、仕入れ値が20%アップします。',
+                duration: 5,
+                effect: { type: 'PRICE_HIKE', value: 1.2 }
+            },
+            {
+                id: 'rival_store',
+                name: '競合店の出店',
+                description: '近くに強力なライバル店が登場。全商品の需要が30%減少します。',
+                duration: 7,
+                effect: { type: 'DEMAND_BOOST', value: 0.7 }
+            }
+        ];
+
+        const ACHIEVEMENTS = [
+            { id: 'first_store', name: '最初の一歩', description: '最初の店舗をオープンする', icon: 'Store' },
+            { id: 'millionaire', name: 'ミリオネア', description: '所持金が100万円を突破する', icon: 'Trophy' },
+            { id: 'three_stores', name: 'チェーン展開', description: '3店舗同時に経営する', icon: 'Layers' },
+            { id: 'high_rep', name: '愛される店', description: '店舗の評判が90%を超える', icon: 'Heart' },
+            { id: 'no_debt', name: '健全経営', description: '借金ゼロで30日経過する', icon: 'ShieldCheck' },
+        ];
+
+        const MARKETING_OPTIONS = [
+            { id: 'flyer', name: 'チラシ配り', cost: 5000, boost: 1.2, duration: 3 },
+            { id: 'sns', name: 'SNSキャンペーン', cost: 20000, boost: 1.5, duration: 5 },
+            { id: 'tv', name: 'テレビCM', cost: 100000, boost: 2.5, duration: 7 },
+        ];
+
+        const SUPPLIERS = [
+            { id: 'EXPRESS', name: '特急便 (即日)', deliveryDays: 0, costMult: 1.5, minOrder: 1 },
+            { id: 'STANDARD', name: '標準卸売 (翌日)', deliveryDays: 1, costMult: 1.0, minOrder: 1 },
+            { id: 'BULK', name: '格安バルク (3日後)', deliveryDays: 3, costMult: 0.7, minOrder: 100 },
+        ];
+
+        const CONCEPTS = [
+            { id: 'STANDARD', name: '標準', description: 'バランスの取れた運営。', bonus: null },
+            { id: 'FOOD_FOCUS', name: 'お惣菜充実', description: '食品の需要+20%、廃棄リスク微増。', bonus: { category: 'Food', value: 1.2 } },
+            { id: 'DRINK_FOCUS', name: 'カフェ特化', description: '飲料の需要+20%、設備コスト微増。', bonus: { category: 'Drink', value: 1.2 } },
+            { id: 'LUXURY', name: '高級志向', description: '全商品の単価+20%、客数-10%。', bonus: { category: 'ALL', value: 1.2, priceOnly: true } },
+        ];
+
+        const STAFF_NAMES = ['田中', '佐藤', '鈴木', '高橋', '伊藤', '渡辺', '山本', '中村', '小林', '加藤'];
+
+        const REGIONS = [
+            { 
+                type: RegionType.URBAN, 
+                name: '都市部', 
+                rent: 5000, 
+                description: '人通りが多く、オフィスや商業施設が並ぶ。', 
+                locked: false,
+                wealthLevel: 1.2,
+                populationDensity: 1.5,
+                preferredCategories: ['Drink', 'Food']
+            },
+            { 
+                type: RegionType.RESIDENTIAL, 
+                name: '住宅街', 
+                rent: 2000, 
+                description: '家族連れが多く、安定した需要がある。', 
+                locked: false,
+                wealthLevel: 1.0,
+                populationDensity: 1.0,
+                preferredCategories: ['Food', 'Snack']
+            },
+            { 
+                type: RegionType.OFFICE, 
+                name: 'オフィス街', 
+                rent: 4000, 
+                description: '平日の昼間に需要が集中する。', 
+                locked: false,
+                wealthLevel: 1.1,
+                populationDensity: 1.2,
+                preferredCategories: ['Drink', 'Food']
+            },
+            { 
+                type: RegionType.TOURIST, 
+                name: '観光地', 
+                rent: 8000, 
+                description: '季節変動が激しいが、当たれば大きい。', 
+                locked: true, 
+                unlockCost: 1000000,
+                wealthLevel: 1.5,
+                populationDensity: 0.8,
+                preferredCategories: ['Snack', 'Drink', 'Goods']
+            },
+            { 
+                type: RegionType.RURAL, 
+                name: '過疎地', 
+                rent: 500, 
+                description: '賃料は激安だが、集客に工夫が必要。', 
+                locked: true, 
+                unlockCost: 500000,
+                wealthLevel: 0.8,
+                populationDensity: 0.5,
+                preferredCategories: ['Food', 'Goods']
+            },
+        ];
+
+        // --- Visual Components ---
+        const StoreVisual = ({ store, weather }) => {
+            const [customers, setCustomers] = useState([]);
+            
+            useEffect(() => {
+                const interval = setInterval(() => {
+                    if (Math.random() > 0.7 && customers.length < 8) {
+                        const newCustomer = {
+                            id: Math.random().toString(36).substr(2, 9),
+                            x: Math.random() * 80 + 10,
+                            y: Math.random() * 80 + 10,
+                            targetX: Math.random() * 80 + 10,
+                            targetY: Math.random() * 80 + 10,
+                            color: ['#F87171', '#60A5FA', '#34D399', '#FBBF24'][Math.floor(Math.random() * 4)]
+                        };
+                        setCustomers(prev => [...prev, newCustomer]);
+                        setTimeout(() => {
+                            setCustomers(prev => prev.filter(c => c.id !== newCustomer.id));
+                        }, 5000 + Math.random() * 5000);
+                    }
+                }, 2000);
+                return () => clearInterval(interval);
+            }, [customers.length]);
+
+            return (
+                <div className="relative w-full aspect-[16/9] bg-[#F3F4F6] rounded-3xl overflow-hidden border-8 border-[#E5E7EB] shadow-inner">
+                    <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'linear-gradient(45deg, #000 25%, transparent 25%, transparent 75%, #000 75%, #000), linear-gradient(45deg, #000 25%, transparent 25%, transparent 75%, #000 75%, #000)', backgroundSize: '40px 40px', backgroundPosition: '0 0, 20px 20px' }} />
+                    <div className="absolute top-0 left-0 right-0 h-2 bg-stone-400" />
+                    <div className="absolute bottom-0 left-0 right-0 h-2 bg-stone-400" />
+                    <div className="absolute top-0 bottom-0 left-0 w-2 bg-stone-400" />
+                    <div className="absolute top-0 bottom-0 right-0 w-2 bg-stone-400" />
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-24 h-2 bg-emerald-400 shadow-[0_-4px_10px_rgba(52,211,153,0.5)]" />
+                    <div className="absolute top-8 left-8 w-32 h-48 bg-white rounded-xl shadow-sm border border-black/5 p-2 grid grid-cols-2 gap-1">
+                        {Array.from({ length: 8 }).map((_, i) => <div key={i} className="bg-orange-100 rounded-sm" />)}
+                        <div className="absolute -top-6 left-0 text-[10px] font-bold opacity-30 uppercase">Food Section</div>
+                    </div>
+                    <div className="absolute top-8 right-8 w-32 h-48 bg-blue-50 rounded-xl shadow-sm border border-blue-200/50 p-2 grid grid-cols-2 gap-1">
+                        {Array.from({ length: 8 }).map((_, i) => <div key={i} className="bg-blue-200/50 rounded-sm" />)}
+                        <div className="absolute -top-6 right-0 text-[10px] font-bold opacity-30 uppercase">Drink Section</div>
+                    </div>
+                    <div className="absolute bottom-12 right-12 w-40 h-16 bg-stone-800 rounded-xl shadow-lg flex items-center justify-around px-4">
+                        <div className="w-10 h-8 bg-stone-700 rounded border border-white/10 flex items-center justify-center">
+                            <div className="w-4 h-4 bg-emerald-500 rounded-full animate-pulse" />
+                        </div>
+                        <div className="w-16 h-2 bg-white/10 rounded-full" />
+                    </div>
+                    {store.staff.map((s, i) => (
+                        <motion.div key={s.id} animate={{ x: [0, Math.random() * 10 - 5, 0], y: [0, Math.random() * 10 - 5, 0] }} transition={{ repeat: Infinity, duration: 3 + i, ease: "easeInOut" }} className="absolute bottom-20 right-24 z-20">
+                            <div className="w-10 h-10 bg-emerald-500 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white"><Icon name="User" size={16} /></div>
+                            <div className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap bg-black text-white text-[8px] px-1.5 py-0.5 rounded font-bold">{s.name} (Staff)</div>
+                        </motion.div>
+                    ))}
+                    <AnimatePresence>
+                        {customers.map(c => (
+                            <motion.div key={c.id} initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1, left: `${c.targetX}%`, top: `${c.targetY}%` }} exit={{ opacity: 0, scale: 0 }} transition={{ left: { duration: 4, ease: "linear" }, top: { duration: 4, ease: "linear" } }} className="absolute z-10" style={{ left: `${c.x}%`, top: `${c.y}%` }}>
+                                <div className="w-8 h-8 rounded-full border-2 border-white shadow-md flex items-center justify-center text-white" style={{ backgroundColor: c.color }}><Icon name="User" size={14} /></div>
+                            </motion.div>
+                        ))}
+                    </AnimatePresence>
+                    {weather === Weather.RAINY && <div className="absolute inset-0 bg-blue-900/10 pointer-events-none" />}
+                    {weather === Weather.HEATWAVE && <div className="absolute inset-0 bg-orange-500/5 pointer-events-none animate-pulse" />}
+                </div>
+            );
+        };
+
+        const VisualView = ({ gameState, selectedStoreId, setSelectedStoreId }) => {
+            const selectedStore = gameState.stores.find(s => s.id === selectedStoreId) || gameState.stores[0];
+            if (gameState.stores.length === 0) {
+                return (
+                    <div className="bg-white/50 backdrop-blur-sm rounded-3xl border border-black/5 p-12 text-center">
+                        <Icon name="EyeOff" size={48} className="mx-auto mb-4 opacity-20" />
+                        <h3 className="font-bold text-lg">表示する店舗がありません</h3>
+                        <p className="opacity-50 text-sm">店舗を出店すると、店内の様子を確認できます。</p>
+                    </div>
+                );
+            }
+            return (
+                <div className="space-y-6">
+                    <div className="flex items-center gap-4 overflow-x-auto pb-2 custom-scrollbar">
+                        {gameState.stores.map(store => (
+                            <button key={store.id} onClick={() => setSelectedStoreId(store.id)} className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all whitespace-nowrap ${selectedStoreId === store.id ? 'bg-black text-white shadow-lg' : 'bg-white/50 hover:bg-white'}`}>
+                                {store.name}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="relative bg-white/40 backdrop-blur-md rounded-[2.5rem] border border-white/20 p-8 shadow-xl overflow-hidden">
+                        <div className="flex justify-between items-start mb-6">
+                            <div>
+                                <h2 className="text-2xl font-black">{selectedStore.name}</h2>
+                                <p className="text-xs opacity-40 uppercase tracking-widest font-bold">{selectedStore.region} エリア</p>
+                            </div>
+                            <div className="flex gap-2">
+                                <div className="bg-white/80 px-3 py-1 rounded-full text-[10px] font-bold shadow-sm">評判: {Math.floor(selectedStore.reputation)}%</div>
+                                <div className="bg-white/80 px-3 py-1 rounded-full text-[10px] font-bold shadow-sm">スタッフ: {selectedStore.staff.length}名</div>
+                            </div>
+                        </div>
+                        <StoreVisual store={selectedStore} weather={gameState.weather} />
+                        <div className="mt-8 grid grid-cols-3 gap-4">
+                            <div className="bg-white/60 p-4 rounded-2xl border border-white/20">
+                                <p className="text-[10px] font-bold opacity-40 uppercase mb-1">本日の売上</p>
+                                <p className="text-lg font-black">¥{selectedStore.lastSales?.toLocaleString() || 0}</p>
+                            </div>
+                            <div className="bg-white/60 p-4 rounded-2xl border border-white/20">
+                                <p className="text-[10px] font-bold opacity-40 uppercase mb-1">在庫状況</p>
+                                <p className="text-lg font-black">{Object.values(selectedStore.inventory).reduce((a, b) => a + b, 0)}個</p>
+                            </div>
+                            <div className="bg-white/60 p-4 rounded-2xl border border-white/20">
+                                <p className="text-[10px] font-bold opacity-40 uppercase mb-1">コンセプト</p>
+                                <p className="text-lg font-black">{CONCEPTS.find(c => c.id === selectedStore.concept).name}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- App Component ---
+        function App() {
+            const [gameState, setGameState] = useState(() => {
+                const saved = localStorage.getItem(SAVE_KEY);
+                if (saved) {
+                    try {
+                        return JSON.parse(saved);
+                    } catch (e) {
+                        console.error('Failed to parse saved game', e);
+                    }
+                }
+                return {
+                    money: INITIAL_MONEY,
+                    loan: 0,
+                    day: 1,
+                    season: Season.SPRING,
+                    weather: Weather.SUNNY,
+                    stores: [],
+                    history: ['ゲームを開始しました！まずは店舗を出店しましょう。'],
+                    activeEvents: [],
+                    availableStaff: [],
+                    achievements: [],
+                    unlockedRegions: [RegionType.URBAN, RegionType.RESIDENTIAL, RegionType.OFFICE],
+                };
+            });
+
+            const [selectedStoreId, setSelectedStoreId] = useState(null);
+            const [viewMode, setViewMode] = useState('dashboard'); // 'dashboard' or 'visual'
+            const [showOpeningModal, setShowOpeningModal] = useState(false);
+            const [showFinanceModal, setShowFinanceModal] = useState(false);
+            const [activeTab, setActiveTab] = useState('inventory');
+            const [timeLeft, setTimeLeft] = useState(60);
+            const [salesPopups, setSalesPopups] = useState([]);
+            const [expandedItem, setExpandedItem] = useState(null);
+
+            useEffect(() => {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+            }, [gameState]);
+
+            const generateStaff = useCallback(() => {
+                const name = STAFF_NAMES[Math.floor(Math.random() * STAFF_NAMES.length)];
+                const role = Math.random() > 0.8 ? 'MANAGER' : 'PART_TIMER';
+                return {
+                    id: Math.random().toString(36).substr(2, 9),
+                    name,
+                    role,
+                    skills: {
+                        service: Math.floor(Math.random() * 10) + 1,
+                        ordering: Math.floor(Math.random() * 10) + 1,
+                        cleaning: Math.floor(Math.random() * 10) + 1,
+                    },
+                    wage: role === 'MANAGER' ? 8000 : 4000,
+                };
+            }, []);
+
+            useEffect(() => {
+                if (gameState.availableStaff.length === 0) {
+                    setGameState(prev => ({
+                        ...prev,
+                        availableStaff: Array.from({ length: 3 }, generateStaff)
+                    }));
+                }
+            }, [generateStaff, gameState.availableStaff.length]);
+
+            const resetGame = () => {
+                if (window.confirm('ゲームデータをリセットして最初からやり直しますか？')) {
+                    localStorage.removeItem(SAVE_KEY);
+                    window.location.reload();
+                }
+            };
+
+            const addHistory = (msg) => {
+                setGameState(prev => ({
+                    ...prev,
+                    history: [msg, ...prev.history].slice(0, 50)
+                }));
+            };
+
+            const checkAchievements = useCallback((state) => {
+                const newAchievements = [];
+                if (!state.achievements.includes('first_store') && state.stores.length >= 1) newAchievements.push('first_store');
+                if (!state.achievements.includes('millionaire') && state.money >= 1000000) newAchievements.push('millionaire');
+                if (!state.achievements.includes('three_stores') && state.stores.length >= 3) newAchievements.push('three_stores');
+                if (!state.achievements.includes('high_rep') && state.stores.some(s => s.reputation >= 90)) newAchievements.push('high_rep');
+                
+                if (newAchievements.length > 0) {
+                    setGameState(prev => ({
+                        ...prev,
+                        achievements: [...prev.achievements, ...newAchievements]
+                    }));
+                    newAchievements.forEach(id => {
+                        const ach = ACHIEVEMENTS.find(a => a.id === id);
+                        addHistory(`【実績解除】${ach.name}: ${ach.description}`);
+                    });
+                }
+            }, []);
+
+            const openStore = (regionType, customName) => {
+                const region = REGIONS.find(r => r.type === regionType);
+                if (gameState.money < STORE_OPENING_COST) {
+                    addHistory('資金が不足しているため、出店できません。');
+                    return;
+                }
+
+                const newStore = {
+                    id: Math.random().toString(36).substr(2, 9),
+                    name: customName || `${region.name}店`,
+                    region: regionType,
+                    inventory: {},
+                    incomingOrders: [],
+                    autoOrderSettings: {},
+                    dailyRent: region.rent,
+                    upgrades: [],
+                    staff: [],
+                    reputation: 50,
+                    concept: 'STANDARD',
+                    marketing: [],
+                    lastSales: 0,
+                };
+
+                setGameState(prev => {
+                    const next = {
+                        ...prev,
+                        money: prev.money - STORE_OPENING_COST,
+                        stores: [...prev.stores, newStore],
+                    };
+                    return next;
+                });
+                addHistory(`${newStore.name}をオープンしました！ (費用: ¥${STORE_OPENING_COST.toLocaleString()})`);
+                setShowOpeningModal(false);
+            };
+
+            const updateAutoOrder = (storeId, itemId, updates) => {
+                setGameState(prev => ({
+                    ...prev,
+                    stores: prev.stores.map(s => {
+                        if (s.id === storeId) {
+                            const currentSettings = (s.autoOrderSettings || {})[itemId] || { enabled: false, threshold: 20, quantity: 50, supplier: 'STANDARD' };
+                            return {
+                                ...s,
+                                autoOrderSettings: {
+                                    ...s.autoOrderSettings,
+                                    [itemId]: { ...currentSettings, ...updates }
+                                }
+                            };
+                        }
+                        return s;
+                    })
+                }));
+            };
+
+            const purchaseItem = (storeId, itemId, quantity, supplierId = 'STANDARD') => {
+                const item = ITEMS.find(i => i.id === itemId);
+                const supplier = SUPPLIERS.find(s => s.id === supplierId);
+                
+                if (quantity < supplier.minOrder) {
+                    addHistory(`${supplier.name}は最低${supplier.minOrder}個からの注文になります。`);
+                    return;
+                }
+
+                let priceMultiplier = supplier.costMult;
+                gameState.activeEvents.forEach(ae => {
+                    const event = RANDOM_EVENTS.find(e => e.id === ae.eventId);
+                    if (event.effect.type === 'PRICE_HIKE') priceMultiplier *= event.effect.value;
+                });
+
+                const cost = Math.floor(item.purchaseCost * quantity * priceMultiplier);
+                if (gameState.money < cost) {
+                    addHistory('資金が不足しているため、仕入れできません。');
+                    return;
+                }
+
+                setGameState(prev => ({
+                    ...prev,
+                    money: prev.money - cost,
+                    stores: prev.stores.map(s => {
+                        if (s.id === storeId) {
+                            if (supplier.deliveryDays === 0) {
+                                return {
+                                    ...s,
+                                    inventory: { ...s.inventory, [itemId]: (s.inventory[itemId] || 0) + quantity }
+                                };
+                            } else {
+                                return {
+                                    ...s,
+                                    incomingOrders: [
+                                        ...(s.incomingOrders || []),
+                                        { id: Math.random().toString(36).substr(2, 9), itemId, quantity, daysLeft: supplier.deliveryDays, cost }
+                                    ]
+                                };
+                            }
+                        }
+                        return s;
+                    })
+                }));
+                
+                if (supplier.deliveryDays === 0) {
+                    addHistory(`${item.name}を${quantity}個仕入れました（即日到着 / 費用: ¥${cost.toLocaleString()}）。`);
+                } else {
+                    addHistory(`${item.name}を${quantity}個発注しました（${supplier.name} / 費用: ¥${cost.toLocaleString()}）。`);
+                }
+            };
+
+            const buyUpgrade = (storeId, upgradeId) => {
+                const upgrade = UPGRADES.find(u => u.id === upgradeId);
+                if (gameState.money < upgrade.cost) {
+                    addHistory('資金が不足しているため、設備を導入できません。');
+                    return;
+                }
+
+                setGameState(prev => ({
+                    ...prev,
+                    money: prev.money - upgrade.cost,
+                    stores: prev.stores.map(s => {
+                        if (s.id === storeId) return { ...s, upgrades: [...s.upgrades, upgradeId] };
+                        return s;
+                    })
+                }));
+                addHistory(`店舗に「${upgrade.name}」を導入しました。`);
+            };
+
+            const hireStaff = (storeId, staffId) => {
+                const staff = gameState.availableStaff.find(s => s.id === staffId);
+                setGameState(prev => ({
+                    ...prev,
+                    availableStaff: prev.availableStaff.filter(s => s.id !== staffId),
+                    stores: prev.stores.map(s => {
+                        if (s.id === storeId) return { ...s, staff: [...s.staff, staff] };
+                        return s;
+                    })
+                }));
+                addHistory(`${staff.name}を採用しました。`);
+            };
+
+            const takeLoan = (amount) => {
+                setGameState(prev => ({
+                    ...prev,
+                    money: prev.money + amount,
+                    loan: prev.loan + amount
+                }));
+                addHistory(`銀行から ¥${amount.toLocaleString()} を借りました。`);
+            };
+
+            const repayLoan = (amount) => {
+                if (gameState.money < amount) return;
+                setGameState(prev => ({
+                    ...prev,
+                    money: prev.money - amount,
+                    loan: Math.max(0, prev.loan - amount)
+                }));
+                addHistory(`借金を ¥${amount.toLocaleString()} 返済しました。`);
+            };
+
+            const setStoreConcept = (storeId, conceptId) => {
+                setGameState(prev => ({
+                    ...prev,
+                    stores: prev.stores.map(s => {
+                        if (s.id === storeId) return { ...s, concept: conceptId };
+                        return s;
+                    })
+                }));
+                addHistory(`店舗のコンセプトを「${CONCEPTS.find(c => c.id === conceptId).name}」に変更しました。`);
+            };
+
+            const startMarketing = (storeId, marketingId) => {
+                const m = MARKETING_OPTIONS.find(opt => opt.id === marketingId);
+                if (gameState.money < m.cost) return;
+
+                setGameState(prev => ({
+                    ...prev,
+                    money: prev.money - m.cost,
+                    stores: prev.stores.map(s => {
+                        if (s.id === storeId) {
+                            return {
+                                ...s,
+                                marketing: [...s.marketing, { id: m.id, remainingDays: m.duration }]
+                            };
+                        }
+                        return s;
+                    })
+                }));
+                addHistory(`広告キャンペーン「${m.name}」を開始しました。`);
+            };
+
+            const unlockRegion = (regionType) => {
+                const region = REGIONS.find(r => r.type === regionType);
+                if (gameState.money < region.unlockCost) return;
+
+                setGameState(prev => ({
+                    ...prev,
+                    money: prev.money - region.unlockCost,
+                    unlockedRegions: [...prev.unlockedRegions, regionType]
+                }));
+                addHistory(`新エリア「${region.name}」が解放されました！`);
+            };
+
+            const nextDay = useCallback(() => {
+                setTimeLeft(60);
+                setGameState(prev => {
+                    let totalSales = 0;
+                    let totalRent = 0;
+                    let totalWages = 0;
+                    let dailyLog = [];
+                    const newPopups = [];
+
+                    const weatherRoll = Math.random();
+                    let newWeather = Weather.SUNNY;
+                    if (prev.season === Season.SUMMER) {
+                        if (weatherRoll > 0.8) newWeather = Weather.HEATWAVE;
+                        else if (weatherRoll > 0.6) newWeather = Weather.RAINY;
+                    } else if (prev.season === Season.AUTUMN) {
+                        if (weatherRoll > 0.9) newWeather = Weather.TYPHOON;
+                        else if (weatherRoll > 0.7) newWeather = Weather.RAINY;
+                    } else {
+                        if (weatherRoll > 0.8) newWeather = Weather.RAINY;
+                    }
+
+                    const newActiveEvents = prev.activeEvents
+                        .map(ae => ({ ...ae, remainingDays: ae.remainingDays - 1 }))
+                        .filter(ae => ae.remainingDays > 0);
+
+                    if (Math.random() > 0.9 && newActiveEvents.length === 0) {
+                        const event = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+                        newActiveEvents.push({ eventId: event.id, remainingDays: event.duration });
+                        dailyLog.push(`【イベント発生】${event.name}: ${event.description}`);
+                    }
+
+                    let currentMoney = prev.money;
+
+                    const newStores = prev.stores.map(store => {
+                        let rentMult = 1.0;
+                        store.upgrades.forEach(uid => {
+                            const up = UPGRADES.find(u => u.id === uid);
+                            if (up.effect.type === 'RENT_REDUCTION') rentMult *= up.effect.value;
+                        });
+                        const storeRent = Math.floor(store.dailyRent * rentMult);
+                        totalRent += storeRent;
+
+                        const storeWages = store.staff.reduce((sum, s) => sum + s.wage, 0);
+                        totalWages += storeWages;
+
+                        const newInventory = { ...store.inventory };
+                        let storeSales = 0;
+                        let stockouts = 0;
+
+                        ITEMS.forEach(item => {
+                            const stock = newInventory[item.id] || 0;
+                            const regionData = REGIONS.find(r => r.type === store.region);
+                            
+                            const baseDemand = Math.floor(Math.random() * 10) + 5;
+                            const seasonalMult = item.seasonalDemand[prev.season];
+                            const regionalMult = item.regionalDemand[store.region];
+                            const weatherMult = item.weatherDemand?.[newWeather] || 1.0;
+
+                            // Region specific economics
+                            const wealthMult = regionData.wealthLevel;
+                            const densityMult = regionData.populationDensity;
+                            const preferenceMult = regionData.preferredCategories.includes(item.category) ? 1.2 : 1.0;
+
+                            let eventMult = 1.0;
+                            newActiveEvents.forEach(ae => {
+                                const event = RANDOM_EVENTS.find(e => e.id === ae.eventId);
+                                if (event.effect.type === 'DEMAND_BOOST' && (!event.effect.category || event.effect.category === item.category)) {
+                                    eventMult *= event.effect.value;
+                                }
+                            });
+
+                            let upgradeMult = 1.0;
+                            store.upgrades.forEach(uid => {
+                                const up = UPGRADES.find(u => u.id === uid);
+                                if (up.effect.type === 'SALES_BOOST' && (!up.effect.category || up.effect.category === item.category)) {
+                                    upgradeMult *= up.effect.value;
+                                }
+                            });
+
+                            let marketingMult = 1.0;
+                            store.marketing.forEach(m => {
+                                const opt = MARKETING_OPTIONS.find(o => o.id === m.id);
+                                marketingMult *= opt.boost;
+                            });
+
+                            const concept = CONCEPTS.find(c => c.id === store.concept);
+                            let conceptMult = 1.0;
+                            let priceMult = 1.0;
+                            if (concept.bonus) {
+                                if (concept.bonus.category === 'ALL' || concept.bonus.category === item.category) {
+                                    if (concept.bonus.priceOnly) priceMult = concept.bonus.value;
+                                    else conceptMult = concept.bonus.value;
+                                }
+                            }
+
+                            const serviceSkill = store.staff.reduce((sum, s) => sum + s.skills.service, 0);
+                            const staffMult = 1.0 + (serviceSkill * 0.02);
+                            const repMult = 0.5 + (store.reputation / 100);
+
+                            const demand = Math.floor(baseDemand * seasonalMult * regionalMult * weatherMult * eventMult * upgradeMult * staffMult * repMult * marketingMult * conceptMult * wealthMult * densityMult * preferenceMult);
+                            
+                            const sold = Math.min(stock, demand);
+                            if (sold > 0) {
+                                newInventory[item.id] -= sold;
+                                storeSales += sold * item.basePrice * priceMult;
+                            }
+                            if (demand > stock) stockouts++;
+                        });
+
+                        // Reputation logic
+                        const cleaningSkill = store.staff.reduce((sum, s) => sum + s.skills.cleaning, 0);
+                        let repChange = (cleaningSkill / 10) - (stockouts / 2);
+                        const newReputation = Math.max(0, Math.min(100, store.reputation + repChange));
+
+                        const newMarketing = store.marketing
+                            .map(m => ({ ...m, remainingDays: m.remainingDays - 1 }))
+                            .filter(m => m.remainingDays > 0);
+
+                        totalSales += storeSales;
+                        newPopups.push({ id: store.id, amount: storeSales });
+                        return { ...store, inventory: newInventory, reputation: newReputation, marketing: newMarketing, lastSales: storeSales };
+                    });
+
+                    const loanInterest = Math.floor(prev.loan * LOAN_INTEREST_RATE);
+                    const totalExpenses = totalRent + totalWages + loanInterest;
+                    const netProfit = totalSales - totalExpenses;
+                    currentMoney += netProfit;
+
+                    const finalStores = newStores.map(store => {
+                        let newInventory = { ...store.inventory };
+                        let newIncoming = [];
+                        let arrivedMessages = [];
+                        
+                        (store.incomingOrders || []).forEach(order => {
+                            if (order.daysLeft <= 1) {
+                                newInventory[order.itemId] = (newInventory[order.itemId] || 0) + order.quantity;
+                                arrivedMessages.push(`${ITEMS.find(i=>i.id===order.itemId).name}x${order.quantity}`);
+                            } else {
+                                newIncoming.push({ ...order, daysLeft: order.daysLeft - 1 });
+                            }
+                        });
+                        
+                        if (arrivedMessages.length > 0) {
+                            dailyLog.push(`${store.name}に商品が到着: ${arrivedMessages.join(', ')}`);
+                        }
+                        
+                        // Auto-orders
+                        Object.keys(store.autoOrderSettings || {}).forEach(itemId => {
+                            const settings = store.autoOrderSettings[itemId];
+                            if (settings.enabled) {
+                                const incomingQty = newIncoming.filter(o => o.itemId === itemId).reduce((sum, o) => sum + o.quantity, 0);
+                                const totalStock = (newInventory[itemId] || 0) + incomingQty;
+                                
+                                if (totalStock <= settings.threshold) {
+                                    const supplier = SUPPLIERS.find(s => s.id === settings.supplier);
+                                    const item = ITEMS.find(i => i.id === itemId);
+                                    if (supplier && item && settings.quantity >= supplier.minOrder) {
+                                        let priceMultiplier = supplier.costMult;
+                                        newActiveEvents.forEach(ae => {
+                                            const event = RANDOM_EVENTS.find(e => e.id === ae.eventId);
+                                            if (event.effect.type === 'PRICE_HIKE') priceMultiplier *= event.effect.value;
+                                        });
+                                        const cost = Math.floor(item.purchaseCost * settings.quantity * priceMultiplier);
+                                        
+                                        if (currentMoney >= cost) {
+                                            currentMoney -= cost;
+                                            if (supplier.deliveryDays === 0) {
+                                                newInventory[itemId] = (newInventory[itemId] || 0) + settings.quantity;
+                                                dailyLog.push(`${store.name}で${item.name}を自動発注（即日到着）: ¥${cost.toLocaleString()}`);
+                                            } else {
+                                                newIncoming.push({ id: Math.random().toString(36).substr(2, 9), itemId, quantity: settings.quantity, daysLeft: supplier.deliveryDays, cost });
+                                                dailyLog.push(`${store.name}で${item.name}を自動発注（${supplier.name}）: ¥${cost.toLocaleString()}`);
+                                            }
+                                        } else {
+                                            dailyLog.push(`${store.name}の${item.name}自動発注失敗: 資金不足`);
+                                        }
+                                    }
+                                }
+                            }
+                        });
+
+                        return { ...store, inventory: newInventory, incomingOrders: newIncoming };
+                    });
+
+                    const newDay = prev.day + 1;
+                    const seasonIndex = Math.floor((newDay - 1) / 30) % 4;
+                    const newSeason = SEASONS[seasonIndex];
+
+                    let newAvailableStaff = prev.availableStaff;
+                    if (newDay % 3 === 0) newAvailableStaff = Array.from({ length: 3 }, generateStaff);
+
+                    const historyMsg = `Day ${prev.day} 終了: 売上 ¥${totalSales.toLocaleString()}, 経費 ¥${totalExpenses.toLocaleString()} (利息 ¥${loanInterest.toLocaleString()}), 利益 ¥${netProfit.toLocaleString()}`;
+                    
+                    const nextState = {
+                        ...prev,
+                        day: newDay,
+                        season: newSeason,
+                        weather: newWeather,
+                        money: currentMoney,
+                        stores: finalStores,
+                        history: [historyMsg, ...dailyLog, ...prev.history].slice(0, 50),
+                        activeEvents: newActiveEvents,
+                        availableStaff: newAvailableStaff
+                    };
+
+                    setSalesPopups(newPopups);
+                    setTimeout(() => setSalesPopups([]), 2000);
+                    checkAchievements(nextState);
+                    return nextState;
+                });
+            }, [generateStaff, checkAchievements]);
+
+            useEffect(() => {
+                const timer = setInterval(() => {
+                    setTimeLeft(prev => {
+                        if (prev <= 1) {
+                            nextDay();
+                            return 60;
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+                return () => clearInterval(timer);
+            }, [nextDay]);
+
+            // Visual: Day/Night Cycle
+            const getSkyColor = () => {
+                if (timeLeft > 45) return 'bg-sky-100'; // Morning
+                if (timeLeft > 20) return 'bg-sky-400'; // Day
+                if (timeLeft > 10) return 'bg-orange-300'; // Evening
+                return 'bg-slate-900'; // Night
+            };
+
+            const getTextColor = () => {
+                return timeLeft <= 10 ? 'text-white' : 'text-[#1A1A1A]';
+            };
+
+            const selectedStore = gameState.stores.find(s => s.id === selectedStoreId);
+
+            return (
+                <div className={`min-h-screen transition-colors duration-1000 ${getSkyColor()} ${getTextColor()} font-sans relative`}>
+                    {/* Weather Effects */}
+                    {gameState.weather === Weather.RAINY && (
+                        <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
+                            {Array.from({ length: 50 }).map((_, i) => (
+                                <div 
+                                    key={i} 
+                                    className="rain-drop animate-rain" 
+                                    style={{ 
+                                        left: `${Math.random() * 100}%`, 
+                                        animationDelay: `${Math.random() * 2}s`,
+                                        opacity: Math.random() * 0.5
+                                    }} 
+                                />
+                            ))}
+                        </div>
+                    )}
+                    {gameState.weather === Weather.TYPHOON && (
+                        <div className="fixed inset-0 pointer-events-none z-50 animate-shake opacity-20 bg-slate-500" />
+                    )}
+
+                    <header className={`border-b border-black/5 sticky top-0 z-40 backdrop-blur-md ${timeLeft <= 10 ? 'bg-black/20' : 'bg-white/80'}`}>
+                        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-emerald-500 p-2 rounded-lg text-white shadow-lg shadow-emerald-500/20">
+                                    <Icon name="Store" size={24} />
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-bold tracking-tight">Convenience Tycoon</h1>
+                                    <p className={`text-[10px] uppercase tracking-widest font-bold ${timeLeft <= 10 ? 'text-white/50' : 'text-black/40'}`}>Ultimate Edition</p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-4">
+                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${timeLeft <= 10 ? 'bg-white/10' : 'bg-black/5'}`}>
+                                    <Icon name="Calendar" size={16} className="opacity-60" />
+                                    <span className="text-sm font-medium">Day {gameState.day}</span>
+                                    <div className="w-px h-3 bg-current opacity-10 mx-1" />
+                                    <span className="text-sm font-medium">{gameState.season}</span>
+                                    <div className="w-px h-3 bg-current opacity-10 mx-1" />
+                                    <span className="text-sm font-medium">{gameState.weather}</span>
+                                </div>
+
+                                <div className="flex items-center gap-2 bg-emerald-500/10 px-4 py-1.5 rounded-full border border-emerald-500/20">
+                                    <Icon name="Wallet" size={16} className="text-emerald-500" />
+                                    <span className="text-sm font-bold text-emerald-600">¥{gameState.money.toLocaleString()}</span>
+                                </div>
+
+                                {gameState.loan > 0 && (
+                                    <div className="flex items-center gap-2 bg-red-500/10 px-4 py-1.5 rounded-full border border-red-500/20">
+                                        <Icon name="TrendingDown" size={16} className="text-red-500" />
+                                        <span className="text-sm font-bold text-red-600">¥{gameState.loan.toLocaleString()}</span>
+                                    </div>
+                                )}
+
+                                <button 
+                                    onClick={() => setShowFinanceModal(true)}
+                                    className={`p-2 rounded-full transition-all ${timeLeft <= 10 ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}
+                                >
+                                    <Icon name="Banknote" size={20} />
+                                </button>
+
+                                <div className="flex items-center gap-2">
+                                    <div className="flex flex-col items-end mr-2">
+                                        <span className="text-[10px] font-bold opacity-40 uppercase tracking-tighter">Next Day: {timeLeft}s</span>
+                                        <div className="w-24 h-1 bg-current opacity-10 rounded-full overflow-hidden">
+                                            <motion.div 
+                                                initial={false}
+                                                animate={{ width: `${(timeLeft / 60) * 100}%` }}
+                                                className="h-full bg-emerald-500"
+                                            />
+                                        </div>
+                                    </div>
+                                    <button 
+                                        onClick={nextDay}
+                                        className="bg-emerald-500 text-white px-4 py-2 rounded-full text-xs font-bold hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-2"
+                                    >
+                                        一日進める
+                                    </button>
+                                </div>
+
+                                <div className="flex bg-black/5 p-1 rounded-full">
+                                    <button 
+                                        onClick={() => setViewMode('dashboard')}
+                                        className={`px-3 py-1.5 rounded-full text-[10px] font-bold transition-all ${viewMode === 'dashboard' ? 'bg-white shadow-sm' : 'opacity-40'}`}
+                                    >
+                                        DASHBOARD
+                                    </button>
+                                    <button 
+                                        onClick={() => setViewMode('visual')}
+                                        className={`px-3 py-1.5 rounded-full text-[10px] font-bold transition-all ${viewMode === 'visual' ? 'bg-white shadow-sm' : 'opacity-40'}`}
+                                    >
+                                        VISUAL
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                        <div className="lg:col-span-8 space-y-8">
+                            {/* Sales Popups */}
+                            <div className="fixed bottom-8 right-8 z-50 flex flex-col gap-2">
+                                {salesPopups.map(p => (
+                                    <motion.div 
+                                        key={p.id}
+                                        initial={{ opacity: 0, x: 20 }}
+                                        animate={{ opacity: 1, x: 0 }}
+                                        exit={{ opacity: 0, x: 20 }}
+                                        className="bg-emerald-500 text-white px-4 py-2 rounded-xl shadow-lg font-bold text-sm"
+                                    >
+                                        {gameState.stores.find(s => s.id === p.id)?.name}: +¥{p.amount.toLocaleString()}
+                                    </motion.div>
+                                ))}
+                            </div>
+
+                            {gameState.activeEvents.length > 0 && (
+                                <div className="bg-orange-500 text-white p-4 rounded-2xl flex items-center gap-3 shadow-lg shadow-orange-500/20">
+                                    <Icon name="Zap" size={24} className="animate-pulse" />
+                                    <div>
+                                        {gameState.activeEvents.map(ae => {
+                                            const event = RANDOM_EVENTS.find(e => e.id === ae.eventId);
+                                            return (
+                                                <div key={ae.eventId}>
+                                                    <span className="font-bold">{event.name}</span>: {event.description} (残り {ae.remainingDays} 日)
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {viewMode === 'dashboard' ? (
+                                <>
+                                    <section>
+                                <div className="flex items-center justify-between mb-4">
+                                    <h2 className="text-lg font-bold flex items-center gap-2">
+                                        <Icon name="MapPin" size={20} className="opacity-60" />
+                                        店舗一覧
+                                    </h2>
+                                    <button 
+                                        onClick={() => setShowOpeningModal(true)}
+                                        className="text-sm font-bold text-emerald-500 hover:opacity-80 flex items-center gap-1"
+                                    >
+                                        <Icon name="Plus" size={16} />
+                                        新規出店
+                                    </button>
+                                </div>
+
+                                {gameState.stores.length === 0 ? (
+                                    <div className="bg-white/50 backdrop-blur-sm rounded-2xl border border-black/5 p-12 text-center">
+                                        <div className="bg-black/5 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                                            <Icon name="Store" size={32} className="opacity-20" />
+                                        </div>
+                                        <h3 className="font-bold text-lg mb-2">まだ店舗がありません</h3>
+                                        <p className="opacity-50 text-sm mb-6">まずは最初の店舗をオープンしましょう。</p>
+                                        <button 
+                                            onClick={() => setShowOpeningModal(true)}
+                                            className="bg-emerald-500 text-white px-8 py-3 rounded-full text-sm font-bold hover:bg-emerald-600 transition-all"
+                                        >
+                                            店舗をオープンする
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {gameState.stores.map(store => (
+                                            <motion.div 
+                                                key={store.id}
+                                                layoutId={store.id}
+                                                onClick={() => setSelectedStoreId(store.id)}
+                                                className={`cursor-pointer p-5 rounded-2xl border transition-all relative overflow-hidden ${
+                                                    selectedStoreId === store.id 
+                                                        ? 'bg-white border-emerald-500 shadow-xl shadow-emerald-500/5 ring-1 ring-emerald-500' 
+                                                        : 'bg-white/80 border-black/5 hover:border-black/20'
+                                                }`}
+                                            >
+                                                <div className="flex justify-between items-start mb-3">
+                                                    <div>
+                                                        <h3 className="font-bold text-lg text-black">{store.name}</h3>
+                                                        <div className="flex gap-2 items-center mt-1">
+                                                            <span className="text-[10px] uppercase tracking-wider font-bold text-black/40 px-2 py-0.5 bg-black/5 rounded">
+                                                                {store.region}
+                                                            </span>
+                                                            <span className="text-[10px] font-bold text-emerald-600">
+                                                                評判: {Math.floor(store.reputation)}%
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <p className="text-[10px] text-black/40 font-bold uppercase">昨日の売上</p>
+                                                        <p className="text-sm font-bold text-black">¥{store.lastSales.toLocaleString()}</p>
+                                                    </div>
+                                                </div>
+                                                
+                                                <div className="space-y-2">
+                                                    <div className="flex justify-between text-xs text-black/60">
+                                                        <span>在庫状況</span>
+                                                        <span className="font-bold">
+                                                            {Object.values(store.inventory).reduce((a, b) => a + b, 0)} 点
+                                                        </span>
+                                                    </div>
+                                                    <div className="w-full bg-black/5 h-1.5 rounded-full overflow-hidden">
+                                                        <div 
+                                                            className="bg-emerald-500 h-full transition-all duration-500" 
+                                                            style={{ width: `${Math.min(100, (Object.values(store.inventory).reduce((a, b) => a + b, 0) / 100) * 100)}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+                                        ))}
+                                    </div>
+                                )}
+                            </section>
+
+                            <AnimatePresence mode="wait">
+                                {selectedStore && (
+                                    <motion.section
+                                        initial={{ opacity: 0, y: 20 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: 20 }}
+                                        className="bg-white rounded-3xl border border-black/5 p-8 shadow-sm text-black"
+                                    >
+                                        <div className="flex items-center justify-between mb-8">
+                                            <div>
+                                                <h2 className="text-2xl font-bold mb-1">{selectedStore.name} の管理</h2>
+                                                <div className="flex flex-wrap gap-2 mt-4">
+                                                    {['inventory', 'upgrades', 'staff', 'marketing', 'concept'].map(tab => (
+                                                        <button 
+                                                            key={tab}
+                                                            onClick={() => setActiveTab(tab)}
+                                                            className={`text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full transition-all ${activeTab === tab ? 'bg-black text-white' : 'bg-black/5 text-black/40 hover:bg-black/10'}`}
+                                                        >
+                                                            {tab === 'inventory' ? '在庫' : tab === 'upgrades' ? '設備' : tab === 'staff' ? 'スタッフ' : tab === 'marketing' ? '広告' : 'コンセプト'}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            <button onClick={() => setSelectedStoreId(null)} className="text-black/40 hover:text-black p-2">
+                                                <Icon name="X" size={20} />
+                                            </button>
+                                        </div>
+
+                                        {activeTab === 'inventory' && (
+                                            <div className="grid grid-cols-1 gap-3">
+                                                {ITEMS.map(item => {
+                                                    const quantity = selectedStore.inventory[item.id] || 0;
+                                                    const incoming = (selectedStore.incomingOrders || []).filter(o => o.itemId === item.id).reduce((sum, o) => sum + o.quantity, 0);
+                                                    const autoSettings = (selectedStore.autoOrderSettings || {})[item.id] || { enabled: false, threshold: 20, quantity: 50, supplier: 'STANDARD' };
+                                                    const isExpanded = expandedItem === item.id;
+
+                                                    return (
+                                                        <div key={item.id} className="bg-white rounded-2xl border border-black/10 overflow-hidden transition-all shadow-sm hover:shadow-md">
+                                                            <div 
+                                                                className="p-4 flex flex-wrap items-center justify-between cursor-pointer hover:bg-black/5"
+                                                                onClick={() => setExpandedItem(isExpanded ? null : item.id)}
+                                                            >
+                                                                <div className="flex-1 min-w-[150px]">
+                                                                    <p className="font-bold text-sm">{item.name}</p>
+                                                                    <p className="text-[10px] text-black/50">基本原価: ¥{item.purchaseCost}</p>
+                                                                </div>
+                                                                <div className="flex items-center gap-6">
+                                                                    <div className="text-right">
+                                                                        <p className="text-[10px] text-black/50 font-bold uppercase">在庫</p>
+                                                                        <p className={`text-lg font-black ${quantity < 10 ? 'text-red-500' : 'text-black'}`}>{quantity}</p>
+                                                                    </div>
+                                                                    <div className="text-right w-16">
+                                                                        <p className="text-[10px] text-black/50 font-bold uppercase">入荷予定</p>
+                                                                        <p className="text-lg font-black text-blue-600">{incoming}</p>
+                                                                    </div>
+                                                                    <Icon name={isExpanded ? "ChevronUp" : "ChevronDown"} size={20} className="text-black/40" />
+                                                                </div>
+                                                            </div>
+
+                                                            <AnimatePresence>
+                                                                {isExpanded && (
+                                                                    <motion.div 
+                                                                        initial={{ height: 0, opacity: 0 }}
+                                                                        animate={{ height: 'auto', opacity: 1 }}
+                                                                        exit={{ height: 0, opacity: 0 }}
+                                                                        className="border-t border-black/5 bg-black/[0.02] p-4 space-y-6"
+                                                                    >
+                                                                        <div>
+                                                                            <h4 className="text-xs font-bold uppercase text-black/60 mb-3 flex items-center gap-1"><Icon name="ShoppingCart" size={14}/> 手動発注</h4>
+                                                                            <div className="flex flex-wrap gap-3 items-end">
+                                                                                <div className="flex-1 min-w-[200px]">
+                                                                                    <label className="text-[10px] font-bold text-black/50 block mb-1">サプライヤー</label>
+                                                                                    <select 
+                                                                                        id={`manual-supplier-${item.id}`}
+                                                                                        className="w-full p-2 rounded-xl border border-black/10 text-xs bg-white"
+                                                                                        defaultValue="STANDARD"
+                                                                                    >
+                                                                                        {SUPPLIERS.map(s => (
+                                                                                            <option key={s.id} value={s.id}>{s.name} (原価x{s.costMult} / 最低{s.minOrder}個)</option>
+                                                                                        ))}
+                                                                                    </select>
+                                                                                </div>
+                                                                                <div className="w-24">
+                                                                                    <label className="text-[10px] font-bold text-black/50 block mb-1">数量</label>
+                                                                                    <input 
+                                                                                        type="number" 
+                                                                                        id={`manual-qty-${item.id}`}
+                                                                                        className="w-full p-2 rounded-xl border border-black/10 text-xs bg-white"
+                                                                                        defaultValue={50}
+                                                                                        min={1}
+                                                                                    />
+                                                                                </div>
+                                                                                <button 
+                                                                                    onClick={() => {
+                                                                                        const supId = document.getElementById(`manual-supplier-${item.id}`).value;
+                                                                                        const qty = parseInt(document.getElementById(`manual-qty-${item.id}`).value, 10);
+                                                                                        purchaseItem(selectedStore.id, item.id, qty, supId);
+                                                                                    }}
+                                                                                    className="bg-black text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-black/80 transition-all"
+                                                                                >
+                                                                                    発注する
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div className="pt-4 border-t border-black/5">
+                                                                            <div className="flex items-center justify-between mb-3">
+                                                                                <h4 className="text-xs font-bold uppercase text-black/60 flex items-center gap-1"><Icon name="RefreshCw" size={14}/> 自動発注</h4>
+                                                                                <label className="flex items-center gap-2 cursor-pointer">
+                                                                                    <input 
+                                                                                        type="checkbox" 
+                                                                                        checked={autoSettings.enabled}
+                                                                                        onChange={(e) => updateAutoOrder(selectedStore.id, item.id, { enabled: e.target.checked })}
+                                                                                        className="w-4 h-4 rounded border-black/20 text-emerald-500 focus:ring-emerald-500"
+                                                                                    />
+                                                                                    <span className="text-xs font-bold">有効にする</span>
+                                                                                </label>
+                                                                            </div>
+                                                                            
+                                                                            <div className={`flex flex-wrap gap-3 items-end transition-opacity ${autoSettings.enabled ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
+                                                                                <div className="w-24">
+                                                                                    <label className="text-[10px] font-bold text-black/50 block mb-1">発注点 (在庫)</label>
+                                                                                    <input 
+                                                                                        type="number" 
+                                                                                        value={autoSettings.threshold}
+                                                                                        onChange={(e) => updateAutoOrder(selectedStore.id, item.id, { threshold: parseInt(e.target.value, 10) || 0 })}
+                                                                                        className="w-full p-2 rounded-xl border border-black/10 text-xs bg-white"
+                                                                                        min={0}
+                                                                                    />
+                                                                                </div>
+                                                                                <div className="w-24">
+                                                                                    <label className="text-[10px] font-bold text-black/50 block mb-1">発注量</label>
+                                                                                    <input 
+                                                                                        type="number" 
+                                                                                        value={autoSettings.quantity}
+                                                                                        onChange={(e) => updateAutoOrder(selectedStore.id, item.id, { quantity: parseInt(e.target.value, 10) || 0 })}
+                                                                                        className="w-full p-2 rounded-xl border border-black/10 text-xs bg-white"
+                                                                                        min={1}
+                                                                                    />
+                                                                                </div>
+                                                                                <div className="flex-1 min-w-[200px]">
+                                                                                    <label className="text-[10px] font-bold text-black/50 block mb-1">サプライヤー</label>
+                                                                                    <select 
+                                                                                        value={autoSettings.supplier}
+                                                                                        onChange={(e) => updateAutoOrder(selectedStore.id, item.id, { supplier: e.target.value })}
+                                                                                        className="w-full p-2 rounded-xl border border-black/10 text-xs bg-white"
+                                                                                    >
+                                                                                        {SUPPLIERS.map(s => (
+                                                                                            <option key={s.id} value={s.id}>{s.name} (原価x{s.costMult} / 最低{s.minOrder}個)</option>
+                                                                                        ))}
+                                                                                    </select>
+                                                                                </div>
+                                                                            </div>
+                                                                            <p className="text-[10px] text-black/40 mt-2">※在庫＋入荷予定が「発注点」以下になった日の営業終了時に自動発注されます。</p>
+                                                                        </div>
+                                                                    </motion.div>
+                                                                )}
+                                                            </AnimatePresence>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+
+                                        {activeTab === 'upgrades' && (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {UPGRADES.map(upgrade => {
+                                                    const isOwned = selectedStore.upgrades.includes(upgrade.id);
+                                                    return (
+                                                        <div key={upgrade.id} className={`p-4 rounded-2xl border ${isOwned ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-black/5'}`}>
+                                                            <div className="flex justify-between items-start mb-2">
+                                                                <h3 className="font-bold text-sm">{upgrade.name}</h3>
+                                                                {isOwned && <Icon name="CheckCircle" size={16} className="text-emerald-500" />}
+                                                            </div>
+                                                            <p className="text-xs text-black/50 mb-4">{upgrade.description}</p>
+                                                            {!isOwned && (
+                                                                <button
+                                                                    onClick={() => buyUpgrade(selectedStore.id, upgrade.id)}
+                                                                    disabled={gameState.money < upgrade.cost}
+                                                                    className="w-full py-2 bg-black text-white rounded-xl text-xs font-bold disabled:opacity-30"
+                                                                >
+                                                                    導入 (¥{upgrade.cost.toLocaleString()})
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+
+                                        {activeTab === 'staff' && (
+                                            <div className="space-y-6">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    {selectedStore.staff.map(s => (
+                                                        <div key={s.id} className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100 flex justify-between items-center">
+                                                            <div>
+                                                                <p className="font-bold text-sm">{s.name} <span className="text-[10px] font-normal opacity-50">({s.role})</span></p>
+                                                                <p className="text-[10px] opacity-50">給与: ¥{s.wage.toLocaleString()}/日</p>
+                                                            </div>
+                                                            <div className="flex gap-2">
+                                                                <div className="text-center"><p className="text-[10px] font-bold">接客</p><p className="text-xs">{s.skills.service}</p></div>
+                                                                <div className="text-center"><p className="text-[10px] font-bold">清掃</p><p className="text-xs">{s.skills.cleaning}</p></div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                <div className="border-t border-black/5 pt-6">
+                                                    <h3 className="text-xs font-bold uppercase tracking-wider text-black/40 mb-4">採用候補</h3>
+                                                    <div className="grid grid-cols-1 gap-3">
+                                                        {gameState.availableStaff.map(s => (
+                                                            <div key={s.id} className="p-4 bg-black/5 rounded-2xl flex items-center justify-between">
+                                                                <div>
+                                                                    <p className="font-bold text-sm">{s.name} <span className="text-[10px] font-normal opacity-50">({s.role})</span></p>
+                                                                    <p className="text-[10px] opacity-50">希望給与: ¥{s.wage.toLocaleString()}/日</p>
+                                                                </div>
+                                                                <button 
+                                                                    onClick={() => hireStaff(selectedStore.id, s.id)}
+                                                                    className="bg-black text-white px-4 py-2 rounded-xl text-xs font-bold"
+                                                                >
+                                                                    採用
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {activeTab === 'marketing' && (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {MARKETING_OPTIONS.map(opt => {
+                                                    const active = selectedStore.marketing.find(m => m.id === opt.id);
+                                                    return (
+                                                        <div key={opt.id} className={`p-4 rounded-2xl border ${active ? 'bg-blue-50 border-blue-200' : 'bg-white border-black/5'}`}>
+                                                            <h3 className="font-bold text-sm">{opt.name}</h3>
+                                                            <p className="text-xs text-black/50 mb-4">需要が {Math.floor((opt.boost - 1) * 100)}% アップ ({opt.duration}日間)</p>
+                                                            {active ? (
+                                                                <div className="text-center py-2 bg-blue-100 text-blue-600 rounded-xl text-xs font-bold">
+                                                                    実施中 (残り {active.remainingDays} 日)
+                                                                </div>
+                                                            ) : (
+                                                                <button
+                                                                    onClick={() => startMarketing(selectedStore.id, opt.id)}
+                                                                    disabled={gameState.money < opt.cost}
+                                                                    className="w-full py-2 bg-blue-500 text-white rounded-xl text-xs font-bold disabled:opacity-30"
+                                                                >
+                                                                    開始 (¥{opt.cost.toLocaleString()})
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+
+                                        {activeTab === 'concept' && (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {CONCEPTS.map(c => (
+                                                    <div 
+                                                        key={c.id} 
+                                                        onClick={() => setStoreConcept(selectedStore.id, c.id)}
+                                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${selectedStore.concept === c.id ? 'bg-purple-50 border-purple-200 ring-1 ring-purple-200' : 'bg-white border-black/5 hover:border-black/20'}`}
+                                                    >
+                                                        <h3 className="font-bold text-sm">{c.name}</h3>
+                                                        <p className="text-xs text-black/50 mt-1">{c.description}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </motion.section>
+                                )}
+                            </AnimatePresence>
+                                </>
+                            ) : (
+                                <VisualView gameState={gameState} selectedStoreId={selectedStoreId} setSelectedStoreId={setSelectedStoreId} />
+                            )}
+                        </div>
+
+                        <aside className="lg:col-span-4 space-y-8">
+                            <section className="bg-white/50 backdrop-blur-sm rounded-3xl border border-black/5 p-6 shadow-sm">
+                                <h2 className="text-sm font-bold uppercase tracking-wider opacity-40 mb-4 flex items-center gap-2">
+                                    <Icon name="History" size={16} />
+                                    経営履歴
+                                </h2>
+                                <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
+                                    {gameState.history.map((msg, i) => (
+                                        <div key={i} className={`text-xs p-3 rounded-xl ${i === 0 ? 'bg-emerald-500/10 border border-emerald-500/20 font-medium' : 'bg-black/5'}`}>
+                                            {msg}
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+
+                            <section className="bg-white/50 backdrop-blur-sm rounded-3xl border border-black/5 p-6 shadow-sm">
+                                <h2 className="text-sm font-bold uppercase tracking-wider opacity-40 mb-4 flex items-center gap-2">
+                                    <Icon name="Trophy" size={16} />
+                                    実績
+                                </h2>
+                                <div className="grid grid-cols-5 gap-2">
+                                    {ACHIEVEMENTS.map(ach => {
+                                        const unlocked = gameState.achievements.includes(ach.id);
+                                        return (
+                                            <div 
+                                                key={ach.id} 
+                                                title={`${ach.name}: ${ach.description}`}
+                                                className={`aspect-square rounded-xl flex items-center justify-center transition-all ${unlocked ? 'bg-yellow-400 text-white shadow-lg shadow-yellow-400/20' : 'bg-black/5 text-black/20'}`}
+                                            >
+                                                <Icon name={ach.icon} size={20} />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+
+                            <section className="bg-white/50 backdrop-blur-sm rounded-3xl border border-black/5 p-6 shadow-sm">
+                                <h2 className="text-sm font-bold uppercase tracking-wider opacity-40 mb-4">経営ヒント</h2>
+                                <div className="bg-blue-500/10 border border-blue-500/20 p-4 rounded-2xl">
+                                    <p className="text-xs text-blue-700 leading-relaxed">
+                                        <Icon name="Lightbulb" size={14} className="inline mr-1 mb-1" />
+                                        スタッフの清掃スキルが高いと「評判」が上がりやすくなります。評判が高いほど、広告を出さなくても客数が増えます。
+                                    </p>
+                                </div>
+                            </section>
+                        </aside>
+                    </main>
+
+                    {/* Modals */}
+                    <AnimatePresence>
+                        {showOpeningModal && (
+                            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                                <motion.div 
+                                    initial={{ scale: 0.9, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    exit={{ scale: 0.9, opacity: 0 }}
+                                    className="bg-white rounded-3xl p-8 max-w-2xl w-full shadow-2xl text-black"
+                                >
+                                    <h2 className="text-2xl font-bold mb-6">新規出店エリアの選択</h2>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                                        {REGIONS.map(region => {
+                                            const isUnlocked = gameState.unlockedRegions.includes(region.type);
+                                            return (
+                                                <div 
+                                                    key={region.type}
+                                                    className={`p-5 rounded-2xl border transition-all ${isUnlocked ? 'bg-black/5 border-transparent hover:border-emerald-500 cursor-pointer' : 'bg-black/5 opacity-60 grayscale'}`}
+                                                    onClick={() => isUnlocked && openStore(region.type)}
+                                                >
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <h3 className="font-bold">{region.name}</h3>
+                                                        {!isUnlocked && <Icon name="Lock" size={16} />}
+                                                    </div>
+                                                    <p className="text-xs opacity-50 mb-4">{region.description}</p>
+                                                    <div className="grid grid-cols-2 gap-2 mb-4 text-[10px] bg-white/50 p-2 rounded-xl">
+                                                        <div><span className="opacity-50">人口密度:</span> <span className="font-bold">x{region.populationDensity}</span></div>
+                                                        <div><span className="opacity-50">経済水準:</span> <span className="font-bold">x{region.wealthLevel}</span></div>
+                                                        <div className="col-span-2"><span className="opacity-50">好まれる商品:</span> <span className="font-bold">{region.preferredCategories.join(', ')}</span></div>
+                                                    </div>
+                                                    <div className="flex justify-between items-center mt-auto">
+                                                        <span className="text-xs font-bold">賃料: ¥{region.rent.toLocaleString()}/日</span>
+                                                        {!isUnlocked && (
+                                                            <button 
+                                                                onClick={(e) => { e.stopPropagation(); unlockRegion(region.type); }}
+                                                                className="bg-emerald-500 text-white px-3 py-1 rounded-lg text-[10px] font-bold"
+                                                            >
+                                                                解放 (¥{region.unlockCost.toLocaleString()})
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                    <button onClick={() => setShowOpeningModal(false)} className="w-full py-3 bg-black/5 rounded-2xl font-bold text-sm">キャンセル</button>
+                                </motion.div>
+                            </div>
+                        )}
+
+                        {showFinanceModal && (
+                            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                                <motion.div 
+                                    initial={{ scale: 0.9, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    exit={{ scale: 0.9, opacity: 0 }}
+                                    className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl text-black"
+                                >
+                                    <h2 className="text-2xl font-bold mb-2 flex items-center gap-2">
+                                        <Icon name="Landmark" size={24} className="text-emerald-600" />
+                                        銀行・ファイナンス
+                                    </h2>
+                                    <p className="text-xs text-black/40 mb-8">事業拡大のための融資を受けられます。利息は1日1%です。</p>
+                                    
+                                    <div className="space-y-6 mb-8">
+                                        <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
+                                            <p className="text-[10px] font-bold uppercase text-emerald-600 mb-1">現在の借入額</p>
+                                            <p className="text-2xl font-black text-emerald-700">¥{gameState.loan.toLocaleString()}</p>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <button onClick={() => takeLoan(100000)} className="py-3 bg-black text-white rounded-2xl font-bold text-xs hover:bg-black/80 transition-all">¥10万 借りる</button>
+                                            <button onClick={() => takeLoan(500000)} className="py-3 bg-black text-white rounded-2xl font-bold text-xs hover:bg-black/80 transition-all">¥50万 借りる</button>
+                                            <button onClick={() => repayLoan(100000)} disabled={gameState.money < 100000 || gameState.loan <= 0} className="py-3 bg-white border border-black/10 rounded-2xl font-bold text-xs disabled:opacity-30">¥10万 返済</button>
+                                            <button onClick={() => repayLoan(gameState.loan)} disabled={gameState.money < gameState.loan || gameState.loan <= 0} className="py-3 bg-white border border-black/10 rounded-2xl font-bold text-xs disabled:opacity-30">全額返済</button>
+                                        </div>
+                                    </div>
+                                    
+                                    <button onClick={() => setShowFinanceModal(false)} className="w-full py-3 bg-black/5 rounded-2xl font-bold text-sm">閉じる</button>
+                                </motion.div>
+                            </div>
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
