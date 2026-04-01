@@ -996,7 +996,7 @@
             const selectedStore = gameState.stores.find(s => s.id === selectedStoreId);
 
             return (
-                <div className={`min-h-screen transition-colors duration-1000 ${getSkyColor()} ${getTextColor()} font-sans relative`}>
+                <div className={`h-screen flex flex-col overflow-hidden transition-colors duration-1000 ${getSkyColor()} ${getTextColor()} font-sans relative`}>
                     {/* Weather Effects */}
                     {gameState.weather === Weather.RAINY && (
                         <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
@@ -1017,7 +1017,7 @@
                         <div className="fixed inset-0 pointer-events-none z-50 animate-shake opacity-20 bg-slate-500" />
                     )}
 
-                    <header className={`border-b border-black/5 sticky top-0 z-40 backdrop-blur-md ${timeLeft <= 10 ? 'bg-black/20' : 'bg-white/80'}`}>
+                    <header className={`border-b border-black/5 shrink-0 z-40 backdrop-blur-md ${timeLeft <= 10 ? 'bg-black/20' : 'bg-white/80'}`}>
                         <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
                                 <div className="bg-emerald-500 p-2 rounded-lg text-white shadow-lg shadow-emerald-500/20">
@@ -1095,7 +1095,7 @@
                         </div>
                     </header>
 
-                    <main className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <main className="max-w-6xl mx-auto px-4 py-8 flex-1 overflow-y-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8">
                         <div className="lg:col-span-8 space-y-8">
                             {/* Sales Popups */}
                             <div className="fixed bottom-8 right-8 z-50 flex flex-col gap-2">
